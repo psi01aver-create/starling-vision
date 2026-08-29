@@ -1,0 +1,311 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>Smart PD — Starling Vision</title>
+<style>
+  :root {
+    --ink: #10201D; --bg: #F1F3EF; --card: #FFFFFF;
+    --teal: #1B6E6B; --tealDeep: #0E3E3C; --amber: #E8A33D;
+    --mint: #4FD8C4; --line: #DCE0DA; --sub: #5C6B65; --warn: #C1531F;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .header {
+    background: var(--tealDeep); color: #fff; padding: 16px;
+    display: flex; align-items: center; gap: 10px; position: sticky; top: 0; z-index: 5;
+  }
+  .header b { font-size: 15px; }
+  .header span { font-size: 10.5px; color: var(--mint); display: block; }
+  .wrap { max-width: 420px; margin: 0 auto; padding: 14px; }
+  .card {
+    background: #fff; border: 1px solid var(--line); border-radius: 14px;
+    padding: 14px; margin-bottom: 12px;
+  }
+  .hint { font-size: 11.5px; color: var(--sub); line-height: 1.5; margin-bottom: 10px; }
+  .pills { display: flex; gap: 6px; margin-bottom: 12px; }
+  .pill {
+    flex: 1; border: 1px solid var(--line); background: #fff; color: var(--sub);
+    border-radius: 8px; padding: 8px 4px; font-size: 12px; font-weight: 600; cursor: pointer;
+  }
+  .pill.active { background: var(--teal); border-color: var(--teal); color: #fff; }
+  label.field { display: block; margin-bottom: 10px; }
+  label.field .l { font-size: 10.5px; color: var(--sub); margin-bottom: 3px; }
+  input[type=number] {
+    width: 100%; border: 1px solid var(--line); border-radius: 8px; padding: 8px 9px;
+    font-family: monospace; font-size: 13px;
+  }
+  .upload-btn {
+    position: relative; width: 100%; border: 1.5px dashed var(--line); background: var(--bg);
+    border-radius: 12px; padding: 26px 0; display: flex; flex-direction: column; align-items: center;
+    gap: 6px; cursor: pointer; font-size: 12px; font-weight: 600;
+  }
+  .upload-btn input[type=file] {
+    position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer;
+  }
+  canvas { display: block; width: 100%; border-radius: 10px; border: 1px solid var(--line); cursor: crosshair; }
+  .step {
+    margin-top: 8px; font-size: 12px; font-weight: 600; color: var(--tealDeep);
+    background: #EAF6F0; border-radius: 8px; padding: 7px 10px;
+  }
+  .row { display: flex; gap: 6px; margin-top: 8px; }
+  .btn {
+    flex: 1; border: 1px solid var(--line); background: #fff; border-radius: 8px;
+    padding: 8px 4px; font-size: 11px; cursor: pointer; color: var(--ink);
+  }
+  .btn:disabled { color: var(--sub); cursor: not-allowed; }
+  .btn.primary { background: var(--teal); color: #fff; border: none; font-weight: 600; }
+  .result {
+    background: #EAF6F0; border: 1px solid var(--mint); border-radius: 10px; padding: 10px 11px;
+    font-family: monospace; font-size: 12.5px; color: var(--tealDeep); margin-top: 8px; line-height: 1.5;
+  }
+  .warn { display: flex; gap: 5px; margin-top: 6px; font-size: 11px; color: var(--warn); }
+  .note { font-size: 10px; color: var(--sub); margin-top: 6px; line-height: 1.4; }
+  .quality { display: flex; align-items: center; gap: 6px; font-size: 11.5px; padding: 7px 9px; border-radius: 8px; background: var(--bg); }
+  .dot { width: 8px; height: 8px; border-radius: 4px; flex-shrink: 0; }
+  h3 { font-size: 13px; margin: 0 0 8px; }
+  .clearlink { border: none; background: none; font-size: 10.5px; color: var(--sub); text-decoration: underline; cursor: pointer; float: right; }
+</style>
+</head>
+<body>
+  <div class="header">
+    <div>
+      <b>Starling Vision</b>
+      <span>Smart PD · Цифровой пупиллометр (тест камеры)</span>
+    </div>
+  </div>
+
+  <div class="wrap">
+    <div class="card">
+      <div class="pills">
+        <button class="pill active" id="modeDistance" onclick="setMode('distance')">Даль</button>
+        <button class="pill" id="modeNear" onclick="setMode('near')">Близь</button>
+      </div>
+
+      <div class="hint">📏 Установите линейку на переносице пациента, деления должны быть видны в кадре вместе с обоими глазами. Снимок анфас, без наклона головы.</div>
+
+      <label class="field">
+        <div class="l">Расстояние между отметками А–Б, мм</div>
+        <input type="number" id="calibMm" value="40" step="1" />
+      </label>
+
+      <div id="uploadZone" class="upload-btn">
+        <input type="file" accept="image/*" id="fileInput" onchange="handleFile(event)" />
+        <span>📷</span>
+        <span>Сделать / загрузить фото</span>
+      </div>
+
+      <div id="captureArea" style="display:none">
+        <canvas id="canvas"></canvas>
+        <div class="step" id="stepLabel"></div>
+        <div class="row">
+          <button class="btn" id="undoBtn" onclick="undoPoint()">↩ Отменить точку</button>
+          <button class="btn" onclick="retake()">📷 Переснять</button>
+        </div>
+        <div id="liveResult"></div>
+        <button class="btn primary" id="addBtn" style="display:none; margin-top:8px; width:100%;" onclick="addMeasurement()">Добавить измерение</button>
+      </div>
+
+      <div class="note">Автоматическое распознавание линейки и зрачков (Computer Vision) здесь заменено ручной разметкой точек — это тестовая страница для геометрии и логики расчёта, открытая напрямую в вашем браузере (не в песочнице предпросмотра), поэтому камера должна работать нормально.</div>
+    </div>
+
+    <div class="card" id="seriesCard" style="display:none">
+      <h3>Серия измерений <button class="clearlink" onclick="clearSeries()">очистить</button></h3>
+      <div id="seriesQuality"></div>
+    </div>
+
+    <div class="card" id="summaryCard" style="display:none">
+      <h3>Итог</h3>
+      <div id="summaryContent"></div>
+    </div>
+  </div>
+
+<script>
+  const T = { teal: '#1B6E6B', tealDeep: '#0E3E3C', amber: '#E8A33D', warn: '#C1531F', purple: '#8E7CC3' };
+  let mode = 'distance';
+  let sessions = { distance: [], near: [] };
+  let img = null;
+  let points = [];
+  let canvasW = 320, canvasH = 220;
+  const stepLabels = [
+    'Отметьте деление А на линейке',
+    'Отметьте деление Б на линейке',
+    'Отметьте центр линейки (переносица)',
+    'Отметьте центр левого зрачка',
+    'Отметьте центр правого зрачка'
+  ];
+
+  function setMode(m) {
+    mode = m;
+    document.getElementById('modeDistance').classList.toggle('active', m === 'distance');
+    document.getElementById('modeNear').classList.toggle('active', m === 'near');
+    renderSeries();
+  }
+
+  function handleFile(e) {
+    const file = e.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      img = new Image();
+      img.onload = () => {
+        canvasW = 320;
+        canvasH = Math.round((img.naturalHeight / img.naturalWidth) * canvasW);
+        points = [];
+        document.getElementById('uploadZone').style.display = 'none';
+        document.getElementById('captureArea').style.display = 'block';
+        draw();
+        updateStep();
+      };
+      img.src = reader.result;
+    };
+    reader.readAsDataURL(file);
+  }
+
+  function draw() {
+    const canvas = document.getElementById('canvas');
+    canvas.width = canvasW; canvas.height = canvasH;
+    const ctx = canvas.getContext('2d');
+    ctx.clearRect(0, 0, canvasW, canvasH);
+    ctx.drawImage(img, 0, 0, canvasW, canvasH);
+    const labels = ['А', 'Б', 'Ц', 'Л', 'П'];
+    const colors = [T.amber, T.amber, T.purple, T.teal, T.teal];
+    points.forEach((p, i) => {
+      ctx.beginPath(); ctx.arc(p.x, p.y, 6, 0, Math.PI * 2);
+      ctx.fillStyle = colors[i]; ctx.fill();
+      ctx.lineWidth = 2; ctx.strokeStyle = '#fff'; ctx.stroke();
+      ctx.fillStyle = '#fff'; ctx.font = 'bold 9px sans-serif';
+      ctx.fillText(labels[i], p.x - 3, p.y + 3);
+    });
+    if (points.length >= 2) {
+      ctx.beginPath(); ctx.moveTo(points[0].x, points[0].y); ctx.lineTo(points[1].x, points[1].y);
+      ctx.strokeStyle = T.amber; ctx.lineWidth = 1.5; ctx.setLineDash([4, 3]); ctx.stroke(); ctx.setLineDash([]);
+    }
+    if (points.length >= 5) {
+      ctx.beginPath(); ctx.moveTo(points[3].x, points[3].y); ctx.lineTo(points[4].x, points[4].y);
+      ctx.strokeStyle = T.teal; ctx.lineWidth = 1.5; ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(points[2].x, points[2].y); ctx.lineTo(points[3].x, points[3].y);
+      ctx.moveTo(points[2].x, points[2].y); ctx.lineTo(points[4].x, points[4].y);
+      ctx.strokeStyle = T.purple; ctx.lineWidth = 1; ctx.setLineDash([2, 3]); ctx.stroke(); ctx.setLineDash([]);
+    }
+  }
+
+  document.getElementById('canvas')?.addEventListener?.('click', onCanvasClick);
+  function onCanvasClick(e) {
+    if (points.length >= 5) return;
+    const rect = e.target.getBoundingClientRect();
+    const scaleX = canvasW / rect.width;
+    const scaleY = canvasH / rect.height;
+    const x = (e.clientX - rect.left) * scaleX;
+    const y = (e.clientY - rect.top) * scaleY;
+    points.push({ x, y });
+    draw();
+    updateStep();
+  }
+  // delegate click since canvas is recreated via draw() innerHTML untouched (same element, so direct listener is fine after DOM ready)
+  document.addEventListener('DOMContentLoaded', () => {
+    document.getElementById('canvas').addEventListener('click', onCanvasClick);
+  });
+
+  function undoPoint() {
+    points.pop();
+    draw();
+    updateStep();
+  }
+
+  function retake() {
+    img = null; points = [];
+    document.getElementById('uploadZone').style.display = 'flex';
+    document.getElementById('captureArea').style.display = 'none';
+    document.getElementById('fileInput').value = '';
+  }
+
+  function dist(a, b) { return Math.hypot(a.x - b.x, a.y - b.y); }
+
+  function updateStep() {
+    const stepEl = document.getElementById('stepLabel');
+    const addBtn = document.getElementById('addBtn');
+    const liveEl = document.getElementById('liveResult');
+    if (points.length < 5) {
+      stepEl.style.display = 'block';
+      stepEl.textContent = (points.length + 1) + '/5 · ' + stepLabels[points.length];
+      addBtn.style.display = 'none';
+      liveEl.innerHTML = '';
+    } else {
+      stepEl.style.display = 'none';
+      const calibMm = Number(document.getElementById('calibMm').value);
+      const rulerPx = dist(points[0], points[1]);
+      const mmPerPx = rulerPx > 0 ? calibMm / rulerPx : 0;
+      const pdTotal = dist(points[3], points[4]) * mmPerPx;
+      const l = dist(points[2], points[3]) * mmPerPx;
+      const r = dist(points[2], points[4]) * mmPerPx;
+      const consistency = Math.abs(l + r - pdTotal);
+      window._live = { pdTotal, l, r, consistency };
+      let html = '<div class="result">Бинокулярный PD: ' + pdTotal.toFixed(1) + ' мм · L ' + l.toFixed(1) + ' / R ' + r.toFixed(1) + ' мм</div>';
+      if (consistency > 1) {
+        html += '<div class="warn">⚠ Проверьте, что линейка и зрачки лежат на одной горизонтальной линии</div>';
+      }
+      liveEl.innerHTML = html;
+      addBtn.style.display = 'block';
+    }
+    document.getElementById('undoBtn').disabled = points.length === 0;
+  }
+
+  function addMeasurement() {
+    if (!window._live) return;
+    sessions[mode].push(window._live);
+    retake();
+    renderSeries();
+    renderSummary();
+  }
+
+  function clearSeries() {
+    sessions[mode] = [];
+    renderSeries();
+    renderSummary();
+  }
+
+  function renderSeries() {
+    const series = sessions[mode];
+    const card = document.getElementById('seriesCard');
+    if (series.length === 0) { card.style.display = 'none'; return; }
+    card.style.display = 'block';
+    const vals = series.map(m => m.pdTotal);
+    const mean = vals.reduce((a, b) => a + b, 0) / vals.length;
+    const range = series.length > 1 ? Math.max(...vals) - Math.min(...vals) : null;
+    let quality = 'pending', qColor = '#5C6B65', qText = 'Добавьте ещё измерение для проверки повторяемости';
+    if (range !== null) {
+      if (range <= 0.3) { quality = 'green'; qColor = T.teal; qText = 'Результат надёжен'; }
+      else if (range <= 0.7) { quality = 'yellow'; qColor = T.amber; qText = 'Разброс заметный — повторите ещё раз'; }
+      else { quality = 'red'; qColor = T.warn; qText = 'Низкая повторяемость — переснимите'; }
+    }
+    document.getElementById('seriesQuality').innerHTML =
+      '<div style="font-size:11px;margin-bottom:6px;">Измерений в серии: ' + series.length + ' · среднее PD ' + mean.toFixed(1) + ' мм</div>' +
+      '<div class="quality"><span class="dot" style="background:' + qColor + '"></span><span>Повторяемость: ' + (range !== null ? '±' + (range/2).toFixed(2) + ' мм' : '—') + ' · ' + qText + '</span></div>';
+  }
+
+  function renderSummary() {
+    const d = sessions.distance, n = sessions.near;
+    const card = document.getElementById('summaryCard');
+    if (d.length === 0 && n.length === 0) { card.style.display = 'none'; return; }
+    card.style.display = 'block';
+    function avgBlock(arr, title) {
+      if (arr.length === 0) return '';
+      const mean = arr.reduce((a, m) => a + m.pdTotal, 0) / arr.length;
+      const l = arr.reduce((a, m) => a + m.l, 0) / arr.length;
+      const r = arr.reduce((a, m) => a + m.r, 0) / arr.length;
+      let warn = '';
+      if (Math.abs(l - r) >= 1.0) warn = '<div class="warn">⚠ Обнаружена асимметрия PD между глазами</div>';
+      return '<div style="font-size:11.5px;margin-bottom:6px;">' + title + ': Бинокулярный PD ' + mean.toFixed(1) + ' мм · L ' + l.toFixed(1) + ' / R ' + r.toFixed(1) + ' мм' + warn + '</div>';
+    }
+    document.getElementById('summaryContent').innerHTML = avgBlock(d, 'Даль') + avgBlock(n, 'Близь');
+  }
+</script>
+</body>
+</html>
